@@ -6,9 +6,8 @@ extern crate rustc_interface;
 extern crate rustc_middle;
 extern crate rustc_span;
 
-struct DriverCallbacks;
-
-impl rustc_driver::Callbacks for DriverCallbacks {}
+mod analyzer;
+use analyzer::DriverCallbacks;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
