@@ -2,14 +2,23 @@ use rustc_middle::ty::TyCtxt;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_middle::hir::nested_filter;
 use rustc_hir::{Expr, ExprKind};
+use super::rewriter::OffsetCallSites;
 
 pub(super) struct OffsetVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
+    offset_callsites: OffsetCallSites,
 }
 
 impl<'tcx> OffsetVisitor<'tcx> {
     pub(super) fn new(tcx: TyCtxt<'tcx>) -> Self {
-        Self { tcx }
+        Self { 
+            tcx, 
+            offset_callsites: OffsetCallSites::new()
+        }
+    }
+
+    pub(super) fn offset_callsites(self) -> OffsetCallSites {
+        self.offset_callsites
     }
 }
 
@@ -32,7 +41,7 @@ impl<'tcx> Visitor<'tcx> for OffsetVisitor<'tcx> {
                 if receiver_ty.is_raw_ptr() {
                     let source_map = self.tcx.sess.source_map();
                     let filename = source_map.span_to_filename(seg.ident.span);
-                    println!("Offset call found! FileName = {:#?}, Span = {:#?}", filename, seg.ident.span);
+                    self.offset_callsites.push(filename, seg.ident.span);
                 }
             }
         }
