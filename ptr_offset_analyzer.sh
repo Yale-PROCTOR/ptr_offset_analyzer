@@ -14,6 +14,6 @@ export RUSTFLAGS="--extern runtime_logger=$(pwd)/libruntime_logger.rlib"
 RUSTC_WORKSPACE_WRAPPER=$(pwd)/target/release/ptr_offset_analyzer \
 cargo check --manifest-path $1/Cargo.toml
 
-cargo run --manifest-path=../test_app/Cargo.toml
+cargo run --manifest-path $1/Cargo.toml
 
 
