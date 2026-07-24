@@ -6,6 +6,8 @@ use std::fs;
 pub(super) struct Rewriter;
 
 impl Rewriter {
+    const IMPORT_STMT: &str = "use runtime_logger::RawPtrLoggerExt as _;\n";
+
     pub(super) fn apply_rewrites(tcx: TyCtxt<'_>, offset_callsites: OffsetCallSites) {
         
         for (file_name, mut spans) in offset_callsites {
@@ -21,10 +23,14 @@ impl Rewriter {
         }
     }
 
+    // TODO: `IMPORT_STMT` is not currently inserted into nested modules that require the runtime.
+    // Add implementation here if C2Rust supports emitting nested modules.
     fn rewrite_file(source_map: &SourceMap, file_name: String, spans: Vec<Span>) {
         let Ok(mut content) = fs::read_to_string(&file_name) else {
             return;
         };
+
+        let mut file_changed = false;
 
         for span in &spans {
             let lo = source_map.lookup_byte_offset(span.lo()).pos.0 as usize;
@@ -33,9 +39,12 @@ impl Rewriter {
             assert!(lo <= hi && hi <= content.len());
             
             content.replace_range(lo..hi, "custom_ptr_offset");
+            file_changed = true;
         }
 
-        if !spans.is_empty() {
+        if file_changed {
+            content.insert_str(0usize, Self::IMPORT_STMT);
+            println!("Rewrote {} raw pointer offset(s) in '{}'", spans.len(), file_name);
             fs::write(&file_name, content).unwrap();
         }
     }
