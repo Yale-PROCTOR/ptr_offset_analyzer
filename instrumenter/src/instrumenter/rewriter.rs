@@ -38,7 +38,7 @@ impl Rewriter {
 
             assert!(lo <= hi && hi <= content.len());
             
-            content.replace_range(lo..hi, "custom_ptr_offset");
+            content.replace_range(lo..hi, "tracking_offset");
             file_changed = true;
         }
 
