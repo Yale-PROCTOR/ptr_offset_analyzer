@@ -1,5 +1,5 @@
 [package]
-name = "ptr_offset_analyzer"
+name = "instrumenter"
 version = "0.1.0"
 edition = "2024"
 

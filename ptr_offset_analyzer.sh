@@ -6,12 +6,20 @@ if [[ $# -ne 1 ]]; then
 	exit 1
 fi
 
-cargo build --release
+PROJECT_DIR="$(pwd)"
+INSTRUMENTER_BIN_DIR="${PROJECT_DIR}/instrumenter/target/release"
+RUNTIME_BIN_DIR="${PROJECT_DIR}/runtime/target/release"
 
-rustc --crate-type=rlib --crate-name=runtime_logger $(pwd)/src/runtime/runtime_logger.rs
-export RUSTFLAGS="--extern runtime_logger=$(pwd)/libruntime_logger.rlib"
+build_subpackage() {
+	cargo build --manifest-path "${PROJECT_DIR}/${1}/Cargo.toml" --release
+}
 
-RUSTC_WORKSPACE_WRAPPER=$(pwd)/target/release/ptr_offset_analyzer \
+build_subpackage instrumenter
+build_subpackage runtime
+
+export RUSTFLAGS="--extern runtime_logger=${RUNTIME_BIN_DIR}/libruntime.rlib"
+
+RUSTC_WORKSPACE_WRAPPER="${INSTRUMENTER_BIN_DIR}/instrumenter" \
 cargo check --manifest-path $1/Cargo.toml
 
 cargo run --manifest-path $1/Cargo.toml

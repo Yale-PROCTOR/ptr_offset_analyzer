@@ -7,7 +7,7 @@ impl<T> RawPtrLoggerExt<T> for *const T {
         if count < 0 {
             println!("[LOGGER] Negative pointer offset found: (*const T).offset({})", count);
         }
-        self.offset(count)
+        unsafe { self.offset(count) }
     }
 }
 
@@ -16,6 +16,6 @@ impl<T> RawPtrLoggerExt<T> for *mut T {
         if count < 0 {
             println!("[LOGGER] Negative pointer offset found: (*mut T).offset({})", count);
         }
-        self.offset(count)
+        unsafe { self.offset(count) }
     }
 }
