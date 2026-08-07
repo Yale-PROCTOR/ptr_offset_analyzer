@@ -24,15 +24,22 @@ impl OffsetCallSites {
 }
 
 pub(super) struct Location {
-    pub lo: usize,
-    pub hi: usize,
+    pub lo: u32,
+    pub hi: u32,
 }
 
 impl Location {
     pub(super) fn new(span: Span, source_map: &SourceMap) -> Self {
         Self {
-            lo: source_map.lookup_byte_offset(span.lo()).pos.0 as usize,
-            hi: source_map.lookup_byte_offset(span.hi()).pos.0 as usize,
+            lo: source_map.lookup_byte_offset(span.lo()).pos.0,
+            hi: source_map.lookup_byte_offset(span.hi()).pos.0,
         }
+    }
+
+    pub(super) fn lo(&self) -> usize {
+        self.lo as usize
+    }
+    pub(super) fn hi(&self) -> usize {
+        self.hi as usize
     }
 }

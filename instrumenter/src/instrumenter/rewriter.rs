@@ -43,9 +43,9 @@ impl Rewriter {
         let mut file_changed = false;
 
         for location in &locations {
-            assert!(location.lo <= location.hi && location.hi <= content.len());
+            assert!(location.lo <= location.hi && location.hi() <= content.len());
 
-            content.replace_range(location.lo..location.hi, "tracking_offset");
+            content.replace_range(location.lo()..location.hi(), "trkoff");
             file_changed = true;
         }
 

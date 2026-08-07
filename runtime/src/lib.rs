@@ -18,19 +18,19 @@ struct NegativeOffsetInfo {
 }
 
 pub trait RawPtrLoggerExt<T> {
-    unsafe fn tracking_offset(self, count: isize) -> Self;
+    unsafe fn trkoff(self, count: isize) -> Self;
 }
 
 impl<T> RawPtrLoggerExt<T> for *const T {
 
     #[track_caller]
-    unsafe fn tracking_offset(self, count: isize) -> Self {
+    unsafe fn trkoff(self, count: isize) -> Self {
         if count < 0 {
             let caller = Location::caller();
 
             let _ = write_log(NegativeOffsetInfo {
                 file: caller.file(),
-                line: caller.line(),
+                line: caller.line() - 1,
                 col: caller.column(),
                 value: count,
                 bt: format!("{}", Backtrace::force_capture())
@@ -43,13 +43,13 @@ impl<T> RawPtrLoggerExt<T> for *const T {
 impl<T> RawPtrLoggerExt<T> for *mut T {
 
     #[track_caller]
-    unsafe fn tracking_offset(self, count: isize) -> Self {
+    unsafe fn trkoff(self, count: isize) -> Self {
         if count < 0 {
             let caller = Location::caller();
 
             let _ = write_log(NegativeOffsetInfo {
                 file: caller.file(),
-                line: caller.line(),
+                line: caller.line() - 1,
                 col: caller.column(),
                 value: count,
                 bt: format!("{}", Backtrace::force_capture())
