@@ -1,74 +1,65 @@
-use rustc_middle::ty::TyCtxt;
-use rustc_span::{Span, FileName, source_map::SourceMap};
-use std::collections::{hash_map, HashMap};
-use std::fs;
+use std::sync::Arc;
+use rustc_span::source_map::FileLoader;
+use std::{fs, io};
+use std::path::{Path, PathBuf};
+use super::offset_callsites::{OFFSET_CALLSITES, Location};
 
-pub(super) struct Rewriter;
+pub(super) struct VirtualFileLoader;
+
+impl FileLoader for VirtualFileLoader {
+    fn file_exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+
+    fn read_file(&self, path: &Path) -> io::Result<String> {
+        Rewriter::rewrite_file(path)
+    }
+
+    fn read_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
+        Ok(fs::read(path)?.into())
+    }
+
+    fn current_directory(&self) -> io::Result<PathBuf> {
+        std::env::current_dir()
+    }
+}
+
+struct Rewriter;
 
 impl Rewriter {
     const IMPORT_STMT: &str = "use runtime_logger::RawPtrLoggerExt as _;\n";
 
-    pub(super) fn apply_rewrites(tcx: TyCtxt<'_>, offset_callsites: OffsetCallSites) {
-        
-        for (file_name, mut spans) in offset_callsites {
-            let source_map = tcx.sess.source_map();
-            
-            let file_name = source_map
-                .filename_for_diagnostics(&file_name)
-                .to_string();
-
-            spans.sort_by(|a, b| b.lo().cmp(&a.lo()));
-
-            Self::rewrite_file(source_map, file_name, spans);
-        }
-    }
-
     // TODO: `IMPORT_STMT` is not currently inserted into nested modules that require the runtime.
     // Add implementation here if C2Rust supports emitting nested modules.
-    fn rewrite_file(source_map: &SourceMap, file_name: String, spans: Vec<Span>) {
-        let Ok(mut content) = fs::read_to_string(&file_name) else {
-            return;
+    fn rewrite_file(path: &Path) -> io::Result<String> {
+        let mut content = fs::read_to_string(path)?;
+
+        let Some(mut locations) = Self::get_locations(path) else {
+            return Ok(content);
         };
+
+        locations.sort_by(|a, b| b.lo.cmp(&a.lo));
 
         let mut file_changed = false;
 
-        for span in &spans {
-            let lo = source_map.lookup_byte_offset(span.lo()).pos.0 as usize;
-            let hi = source_map.lookup_byte_offset(span.hi()).pos.0 as usize;
+        for location in &locations {
+            assert!(location.lo <= location.hi && location.hi <= content.len());
 
-            assert!(lo <= hi && hi <= content.len());
-            
-            content.replace_range(lo..hi, "tracking_offset");
+            content.replace_range(location.lo..location.hi, "tracking_offset");
             file_changed = true;
         }
 
         if file_changed {
             content.insert_str(0usize, Self::IMPORT_STMT);
-            println!("Rewrote {} raw pointer offset(s) in '{}'", spans.len(), file_name);
-            fs::write(&file_name, content).unwrap();
+            println!("Rewrote {} raw pointer offset(s) in '{:?}'", locations.len(), path);
         }
-    }
-}
 
-pub(super) struct OffsetCallSites {
-    map: HashMap<FileName, Vec<Span>>,
-}
-
-impl OffsetCallSites {
-    pub(super) fn new() -> Self { 
-        Self { map: HashMap::new() }
+        Ok(content)
     }
 
-    pub(super) fn push(&mut self, file_name: FileName, span: Span) {
-        self.map.entry(file_name).or_default().push(span);
-    }
-}
-
-impl IntoIterator for OffsetCallSites {
-    type Item = (FileName, Vec<Span>);
-    type IntoIter = hash_map::IntoIter<FileName, Vec<Span>>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.map.into_iter()
+    fn get_locations(path: &Path) -> Option<Vec<Location>> {
+        let mut offset_callsites = OFFSET_CALLSITES.lock().unwrap();
+        let container = offset_callsites.as_mut()?; 
+        container.remove(path)
     }
 }

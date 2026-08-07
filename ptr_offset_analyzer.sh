@@ -17,11 +17,6 @@ build_subpackage() {
 build_subpackage instrumenter
 build_subpackage runtime
 
-export RUSTFLAGS="-L ${RUNTIME_BIN_DIR}/deps --extern runtime_logger=${RUNTIME_BIN_DIR}/libruntime.rlib"
-
+RUSTFLAGS="-L ${RUNTIME_BIN_DIR}/deps --extern runtime_logger=${RUNTIME_BIN_DIR}/libruntime.rlib" \
 RUSTC_WORKSPACE_WRAPPER="${INSTRUMENTER_BIN_DIR}/instrumenter" \
-cargo check --manifest-path $1/Cargo.toml
-
-cargo run --manifest-path $1/Cargo.toml
-
-
+cargo build --manifest-path $1/Cargo.toml

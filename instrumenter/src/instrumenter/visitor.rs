@@ -2,7 +2,8 @@ use rustc_middle::ty::TyCtxt;
 use rustc_hir::intravisit::{self, Visitor};
 use rustc_middle::hir::nested_filter;
 use rustc_hir::{Expr, ExprKind};
-use super::rewriter::OffsetCallSites;
+use rustc_span::FileName;
+use super::offset_callsites::{OFFSET_CALLSITES, OffsetCallSites, Location};
 
 pub(super) struct OffsetVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -17,8 +18,39 @@ impl<'tcx> OffsetVisitor<'tcx> {
         }
     }
 
-    pub(super) fn offset_callsites(self) -> OffsetCallSites {
-        self.offset_callsites
+    pub(super) fn write_data(self) {
+        *OFFSET_CALLSITES.lock().unwrap() = Some(self.offset_callsites);
+    }
+
+    fn analyze_expr(&mut self, expr: &'tcx Expr<'tcx>) {
+        let ExprKind::MethodCall(seg, receiver, ..) = expr.kind else {
+            return;
+        };
+
+        if seg.ident.as_str() != "offset" || expr.span.from_expansion() {
+            return;
+        }
+
+        let typeck = self.tcx.typeck(self.tcx.hir_enclosing_body_owner(expr.hir_id));
+        if !typeck.expr_ty(receiver).is_raw_ptr() {
+            return;
+        }
+
+        let source_map = self.tcx.sess.source_map();
+        let file_name = source_map.span_to_filename(seg.ident.span);
+
+        let FileName::Real(file) = file_name else {
+            return;
+        };
+
+        let Some(path) = file.local_path() else {
+            return;
+        };
+        
+        self.offset_callsites.push(
+            path.into(),
+            Location::new(seg.ident.span, source_map)
+        );
     }
 }
 
@@ -30,21 +62,7 @@ impl<'tcx> Visitor<'tcx> for OffsetVisitor<'tcx> {
     }
 
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
-        
-        if let ExprKind::MethodCall(seg, receiver, ..) = expr.kind {
-            
-            if seg.ident.as_str() == "offset" && !expr.span.from_expansion() {
-                let body_owner_id = self.tcx.hir_enclosing_body_owner(expr.hir_id);
-                let typeck_results = self.tcx.typeck(body_owner_id);
-                let receiver_ty = typeck_results.expr_ty(receiver);
-
-                if receiver_ty.is_raw_ptr() {
-                    let source_map = self.tcx.sess.source_map();
-                    let filename = source_map.span_to_filename(seg.ident.span);
-                    self.offset_callsites.push(filename, seg.ident.span);
-                }
-            }
-        }
+        self.analyze_expr(expr);
         intravisit::walk_expr(self, expr);
     }
 }
