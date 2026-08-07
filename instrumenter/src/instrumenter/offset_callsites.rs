@@ -1,9 +1,6 @@
-use std::sync::Mutex;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use rustc_span::{Span, source_map::SourceMap};
-
-pub(super) static OFFSET_CALLSITES: Mutex<Option<OffsetCallSites>> = Mutex::new(None);
 
 pub(super) struct OffsetCallSites {
     map: HashMap<PathBuf, Vec<Location>>,

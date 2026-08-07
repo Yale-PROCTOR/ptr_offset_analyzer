@@ -23,9 +23,11 @@ fn main() {
         return;
     }
 
-    let mut callbacks = AnalyzerCallbacks;
-    rustc_driver::run_compiler(&args[1..], &mut callbacks);
-
-    let mut callbacks = RewriterCallbacks;
-    rustc_driver::run_compiler(&args[1..], &mut callbacks);
+    // Pass 1 - Analyze input and generate offset callsites
+    let mut analyzer = AnalyzerCallbacks::new();
+    rustc_driver::run_compiler(&args[1..], &mut analyzer);
+    
+    // Pass 2 - Instrument source and run
+    let mut rewriter = RewriterCallbacks::new(analyzer);
+    rustc_driver::run_compiler(&args[1..], &mut rewriter);
 }

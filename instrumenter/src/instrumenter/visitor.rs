@@ -3,7 +3,7 @@ use rustc_hir::intravisit::{self, Visitor};
 use rustc_middle::hir::nested_filter;
 use rustc_hir::{Expr, ExprKind};
 use rustc_span::FileName;
-use super::offset_callsites::{OFFSET_CALLSITES, OffsetCallSites, Location};
+use super::offset_callsites::{OffsetCallSites, Location};
 
 pub(super) struct OffsetVisitor<'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -18,8 +18,8 @@ impl<'tcx> OffsetVisitor<'tcx> {
         }
     }
 
-    pub(super) fn write_data(self) {
-        *OFFSET_CALLSITES.lock().unwrap() = Some(self.offset_callsites);
+    pub(super) fn offset_callsites(self) -> OffsetCallSites {
+        self.offset_callsites
     }
 
     fn analyze_expr(&mut self, expr: &'tcx Expr<'tcx>) {
