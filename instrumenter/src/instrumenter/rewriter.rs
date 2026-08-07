@@ -37,7 +37,7 @@ impl FileLoader for VirtualFileLoader {
 struct Rewriter;
 
 impl Rewriter {
-    const IMPORT_STMT: &str = "use runtime_logger::RawPtrLoggerExt as _;\n";
+    const IMPORT_STMT: &str = "use runtime_logger::RawPtrLoggerExt as _;";
 
     // TODO: `IMPORT_STMT` is not currently inserted into nested modules that require the runtime.
     // Add implementation here if C2Rust supports emitting nested modules.
@@ -60,7 +60,7 @@ impl Rewriter {
         }
 
         if file_changed {
-            content.insert_str(0usize, Self::IMPORT_STMT);
+            content.push_str(&format!("\n{}\n", Self::IMPORT_STMT));
             println!("Rewrote {} raw pointer offset(s) in '{:?}'", locations.len(), path);
         }
 

@@ -30,7 +30,7 @@ impl<T> RawPtrLoggerExt<T> for *const T {
 
             let _ = write_log(NegativeOffsetInfo {
                 file: caller.file(),
-                line: caller.line() - 1,
+                line: caller.line(),
                 col: caller.column(),
                 value: count,
                 bt: format!("{}", Backtrace::force_capture())
@@ -49,7 +49,7 @@ impl<T> RawPtrLoggerExt<T> for *mut T {
 
             let _ = write_log(NegativeOffsetInfo {
                 file: caller.file(),
-                line: caller.line() - 1,
+                line: caller.line(),
                 col: caller.column(),
                 value: count,
                 bt: format!("{}", Backtrace::force_capture())
