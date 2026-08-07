@@ -19,4 +19,4 @@ build_subpackage runtime
 
 RUSTFLAGS="-L ${RUNTIME_BIN_DIR}/deps --extern runtime_logger=${RUNTIME_BIN_DIR}/libruntime.rlib" \
 RUSTC_WORKSPACE_WRAPPER="${INSTRUMENTER_BIN_DIR}/instrumenter" \
-cargo build --manifest-path "$1/Cargo.toml"
+cargo run --manifest-path "$1/Cargo.toml"
