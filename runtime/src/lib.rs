@@ -3,6 +3,7 @@ use std::io::{self, BufWriter, Write};
 use std::backtrace::Backtrace;
 use serde::Serialize;
 use std::panic::Location;
+use std::{env, sync::LazyLock};
 
 // TODO: Logging can be expensive. If performance becomes an issue, try
 // skipping backtraces, buffering logs, using cheaper JSON serialization,
@@ -59,13 +60,18 @@ impl<T> RawPtrLoggerExt<T> for *mut T {
     }
 }
 
+static LOG_FILE: LazyLock<String> = LazyLock::new(|| {
+    env::var("ANALYZER_LOG_FILE")
+        .unwrap_or_else(|_| "PTR_ANALYSIS.jsonl".into())
+});
+
 fn write_log(info: NegativeOffsetInfo) -> io::Result<()> {
-    const LOG_FILE: &str = "PTR_ANALYSIS.jsonl";
+    let log_file = LOG_FILE.as_str();
 
     let file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(LOG_FILE)?;
+        .open(log_file)?;
 
     let mut writer = BufWriter::new(file);
 
