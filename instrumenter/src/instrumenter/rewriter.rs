@@ -1,7 +1,7 @@
 use std::sync::{Mutex, Arc};
 use rustc_span::source_map::FileLoader;
 use std::{fs, io};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use super::offset_callsites::{OffsetCallSites, Location};
 
 pub(super) struct VirtualFileLoader {
@@ -27,10 +27,6 @@ impl FileLoader for VirtualFileLoader {
 
     fn read_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
         Ok(fs::read(path)?.into())
-    }
-
-    fn current_directory(&self) -> io::Result<PathBuf> {
-        std::env::current_dir()
     }
 }
 
