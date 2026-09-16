@@ -1,6 +1,5 @@
 mod callbacks;
 mod rewriter;
-mod visitor;
-mod offset_callsites;
+mod file_loader;
 
-pub use callbacks::{AnalyzerCallbacks, RewriterCallbacks, PassthroughCallbacks};
+pub use callbacks::{MirRewriterCallbacks, PassthroughCallbacks};

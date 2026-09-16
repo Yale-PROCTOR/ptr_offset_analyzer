@@ -1,65 +1,72 @@
-use std::sync::{Mutex, Arc};
-use rustc_span::source_map::FileLoader;
-use std::{fs, io};
-use std::path::Path;
-use super::offset_callsites::{OffsetCallSites, Location};
+use rustc_index::IndexVec;
+use rustc_middle::mir::{
+    visit::MutVisitor, Local, LocalDecl, Location, Operand, Terminator, TerminatorKind,
+};
+use rustc_middle::ty::{TyCtxt, TyKind};
+use rustc_span::def_id::DefId;
+use rustc_span::{sym, Symbol};
 
-pub(super) struct VirtualFileLoader {
-    pub offset_callsites: Mutex<OffsetCallSites>,
+pub(super) struct OffsetRewriter<'a, 'tcx> {
+    tcx: TyCtxt<'tcx>,
+    local_decls: &'a IndexVec<Local, LocalDecl<'tcx>>,
+    tracking_def_id: DefId,
+    offset_sym: Symbol,
 }
 
-impl VirtualFileLoader {
-    fn get_locations(&self, path: &Path) -> Option<Vec<Location>> {
-        let mut offset_callsites = self.offset_callsites.lock().ok()?;
-        offset_callsites.remove(path)
-    }
-}
+impl<'a, 'tcx> OffsetRewriter<'a, 'tcx> {
+    const OFFSET_FN_NAME: &'static str = "offset";
 
-impl FileLoader for VirtualFileLoader {
-    fn file_exists(&self, path: &Path) -> bool {
-        path.exists()
-    }
-
-    fn read_file(&self, path: &Path) -> io::Result<String> {
-        let locations = self.get_locations(path);
-        Rewriter::rewrite_file(path, locations)
+    pub(super) fn new(tcx: TyCtxt<'tcx>, local_decls: &'a IndexVec<Local, LocalDecl<'tcx>>, tracking_def_id: DefId) -> Self {
+        Self {
+            tcx,
+            local_decls,
+            tracking_def_id,
+            offset_sym: Symbol::intern(Self::OFFSET_FN_NAME),
+        }
     }
 
-    fn read_binary_file(&self, path: &Path) -> io::Result<Arc<[u8]>> {
-        Ok(fs::read(path)?.into())
+    fn is_offset_fn(&self, callee_def_id: DefId) -> bool {
+        self.tcx.item_name(callee_def_id) == self.offset_sym
+            && self.tcx.crate_name(callee_def_id.krate) == sym::core
     }
-}
 
-struct Rewriter;
-
-impl Rewriter {
-    const IMPORT_STMT: &str = "use runtime_logger::RawPtrLoggerExt as _;";
-
-    // TODO: `IMPORT_STMT` is not currently inserted into nested modules that require the runtime.
-    // Add implementation here if C2Rust supports emitting nested modules.
-    fn rewrite_file(path: &Path, locations: Option<Vec<Location>>) -> io::Result<String> {
-        let mut content = fs::read_to_string(path)?;
-
-        let Some(mut locations) = locations else {
-            return Ok(content);
+    fn rewrite_offset_terminator(&self, terminator: &mut Terminator<'tcx>, location: Location) -> Option<()> {
+        let TerminatorKind::Call { func, args, .. } = &mut terminator.kind else {
+            return None;
         };
 
-        locations.sort_by(|a, b| b.lo.cmp(&a.lo));
+        let (callee_def_id, _) = func.const_fn_def()?;
+        
+        if self.is_offset_fn(callee_def_id) {
+            let receiver = args.first()?;
 
-        let mut file_changed = false;
+            let arg_ty = receiver.node.ty(self.local_decls, self.tcx);
 
-        for location in &locations {
-            assert!(location.lo <= location.hi && location.hi() <= content.len());
+            if let TyKind::RawPtr(pointee_ty, _) = *arg_ty.kind() {
+                let tracking_args = self.tcx.mk_args(&[pointee_ty.into()]);
 
-            content.replace_range(location.lo()..location.hi(), "trkoff");
-            file_changed = true;
+                *func = Operand::function_handle(
+                    self.tcx,
+                    self.tracking_def_id,
+                    tracking_args,
+                    terminator.source_info.span,
+                );
+
+                println!("Rewrote raw pointer offset in '{:?}' of '{:?}'", location.block, callee_def_id);
+            }
         }
 
-        if file_changed {
-            content.push_str(&format!("\n{}\n", Self::IMPORT_STMT));
-            println!("Rewrote {} raw pointer offset(s) in '{:?}'", locations.len(), path);
-        }
+        Some(())
+    }
+}
 
-        Ok(content)
+impl<'a, 'tcx> MutVisitor<'tcx> for OffsetRewriter<'a, 'tcx> {
+    fn tcx(&self) -> TyCtxt<'tcx> {
+        self.tcx
+    }
+
+    fn visit_terminator(&mut self, terminator: &mut Terminator<'tcx>, location: Location) {
+        self.rewrite_offset_terminator(terminator, location);
+        self.super_terminator(terminator, location);
     }
 }

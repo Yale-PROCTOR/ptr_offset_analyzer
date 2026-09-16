@@ -5,9 +5,10 @@ extern crate rustc_hir;
 extern crate rustc_interface;
 extern crate rustc_middle;
 extern crate rustc_span;
+extern crate rustc_index;
 
 mod instrumenter;
-use instrumenter::{AnalyzerCallbacks, RewriterCallbacks, PassthroughCallbacks};
+use instrumenter::{MirRewriterCallbacks, PassthroughCallbacks};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -22,12 +23,8 @@ fn main() {
         rustc_driver::run_compiler(&args[1..], &mut passthrough);
         return;
     }
-
-    // Pass 1 - Analyze input and generate offset callsites
-    let mut analyzer = AnalyzerCallbacks::new();
-    rustc_driver::run_compiler(&args[1..], &mut analyzer);
     
-    // Pass 2 - Instrument source and run
-    let mut rewriter = RewriterCallbacks::new(analyzer);
+    // Analyze and instrument source
+    let mut rewriter = MirRewriterCallbacks;
     rustc_driver::run_compiler(&args[1..], &mut rewriter);
 }

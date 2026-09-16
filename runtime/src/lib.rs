@@ -1,3 +1,7 @@
+#![feature(rustc_private)]
+#![allow(internal_features)]
+#![feature(rustc_attrs)]
+
 use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
 use std::backtrace::Backtrace;
@@ -18,46 +22,21 @@ struct NegativeOffsetInfo {
     bt: String,
 }
 
-pub trait RawPtrLoggerExt<T> {
-    unsafe fn trkoff(self, count: isize) -> Self;
-}
+#[track_caller]
+#[rustc_diagnostic_item = "tracking_offset"]
+pub unsafe fn tracking_offset<T>(ptr: *const T, count: isize) -> *const T {
+    if count < 0 {
+        let caller = Location::caller();
 
-impl<T> RawPtrLoggerExt<T> for *const T {
-
-    #[track_caller]
-    unsafe fn trkoff(self, count: isize) -> Self {
-        if count < 0 {
-            let caller = Location::caller();
-
-            let _ = write_log(NegativeOffsetInfo {
-                file: caller.file(),
-                line: caller.line(),
-                col: caller.column(),
-                value: count,
-                bt: format!("{}", Backtrace::force_capture())
-            });
-        }
-        unsafe { self.offset(count) }
+        let _ = write_log(NegativeOffsetInfo {
+            file: caller.file(),
+            line: caller.line(),
+            col: caller.column(),
+            value: count,
+            bt: format!("{}", Backtrace::force_capture())
+        });
     }
-}
-
-impl<T> RawPtrLoggerExt<T> for *mut T {
-
-    #[track_caller]
-    unsafe fn trkoff(self, count: isize) -> Self {
-        if count < 0 {
-            let caller = Location::caller();
-
-            let _ = write_log(NegativeOffsetInfo {
-                file: caller.file(),
-                line: caller.line(),
-                col: caller.column(),
-                value: count,
-                bt: format!("{}", Backtrace::force_capture())
-            });
-        }
-        unsafe { self.offset(count) }
-    }
+    unsafe { ptr.offset(count) }
 }
 
 static LOG_FILE: LazyLock<String> = LazyLock::new(|| {
