@@ -23,20 +23,32 @@ struct NegativeOffsetInfo {
 }
 
 #[track_caller]
-#[rustc_diagnostic_item = "tracking_offset"]
-pub unsafe fn tracking_offset<T>(ptr: *const T, count: isize) -> *const T {
+#[rustc_diagnostic_item = "tracking_offset_const"]
+pub unsafe fn tracking_offset_const<T>(ptr: *const T, count: isize) -> *const T {
     if count < 0 {
-        let caller = Location::caller();
-
-        let _ = write_log(NegativeOffsetInfo {
-            file: caller.file(),
-            line: caller.line(),
-            col: caller.column(),
-            value: count,
-            bt: format!("{}", Backtrace::force_capture())
-        });
+        log_negative_offset(Location::caller(), count);
     }
     unsafe { ptr.offset(count) }
+}
+
+#[track_caller]
+#[rustc_diagnostic_item = "tracking_offset_mut"]
+pub unsafe fn tracking_offset_mut<T>(ptr: *mut T, count: isize) -> *mut T {
+    if count < 0 {
+        log_negative_offset(Location::caller(), count);
+    }
+    unsafe { ptr.offset(count) }
+}
+
+#[inline(never)]
+fn log_negative_offset(caller: &'static Location<'static>, count: isize) {
+    let _ = write_log(NegativeOffsetInfo {
+        file: caller.file(),
+        line: caller.line(),
+        col: caller.column(),
+        value: count,
+        bt: format!("{}", Backtrace::force_capture()),
+    });
 }
 
 static LOG_FILE: LazyLock<String> = LazyLock::new(|| {

@@ -2,25 +2,27 @@ use rustc_index::IndexVec;
 use rustc_middle::mir::{
     visit::MutVisitor, Local, LocalDecl, Location, Operand, Terminator, TerminatorKind,
 };
-use rustc_middle::ty::{TyCtxt, TyKind};
+use rustc_middle::ty::{TyCtxt, TyKind, Mutability};
 use rustc_span::def_id::DefId;
 use rustc_span::{sym, Symbol};
 
 pub(super) struct OffsetRewriter<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     local_decls: &'a IndexVec<Local, LocalDecl<'tcx>>,
-    tracking_def_id: DefId,
+    tracking_def_id_const: DefId,
+    tracking_def_id_mut: DefId,
     offset_sym: Symbol,
 }
 
 impl<'a, 'tcx> OffsetRewriter<'a, 'tcx> {
     const OFFSET_FN_NAME: &'static str = "offset";
 
-    pub(super) fn new(tcx: TyCtxt<'tcx>, local_decls: &'a IndexVec<Local, LocalDecl<'tcx>>, tracking_def_id: DefId) -> Self {
+    pub(super) fn new(tcx: TyCtxt<'tcx>, local_decls: &'a IndexVec<Local, LocalDecl<'tcx>>, tracking_def_id_const: DefId, tracking_def_id_mut: DefId) -> Self {
         Self {
             tcx,
             local_decls,
-            tracking_def_id,
+            tracking_def_id_const,
+            tracking_def_id_mut,
             offset_sym: Symbol::intern(Self::OFFSET_FN_NAME),
         }
     }
@@ -42,12 +44,17 @@ impl<'a, 'tcx> OffsetRewriter<'a, 'tcx> {
 
             let arg_ty = receiver.node.ty(self.local_decls, self.tcx);
 
-            if let TyKind::RawPtr(pointee_ty, _) = *arg_ty.kind() {
+            if let TyKind::RawPtr(pointee_ty, mutable) = *arg_ty.kind() {
                 let tracking_args = self.tcx.mk_args(&[pointee_ty.into()]);
+                
+                let target_def_id = match mutable {
+                    Mutability::Not => self.tracking_def_id_const,
+                    Mutability::Mut => self.tracking_def_id_mut,
+                };
 
                 *func = Operand::function_handle(
                     self.tcx,
-                    self.tracking_def_id,
+                    target_def_id,
                     tracking_args,
                     terminator.source_info.span,
                 );

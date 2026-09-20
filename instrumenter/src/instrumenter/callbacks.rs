@@ -13,18 +13,23 @@ impl rustc_driver::Callbacks for PassthroughCallbacks {}
 pub struct MirRewriterCallbacks;
 
 impl MirRewriterCallbacks {
-    const TRACKING_ITEM_NAME: &str = "tracking_offset";
+    const TRACKING_ITEM_NAME_CONST: &str = "tracking_offset_const";
+    const TRACKING_ITEM_NAME_MUT: &str = "tracking_offset_mut";
 
     const REWRITTEN_MIR: for<'tcx> fn(TyCtxt<'tcx>, LocalDefId) -> &'tcx Steal<rustc_middle::mir::Body<'tcx>> = |tcx, def| {
         let steal = (DEFAULT_QUERY_PROVIDERS.mir_drops_elaborated_and_const_checked)(tcx, def);
         let mut body = steal.steal();
         
-        let tracking_sym = Symbol::intern(Self::TRACKING_ITEM_NAME);
-        let tracking_def_id = tcx.get_diagnostic_item(tracking_sym).unwrap();
+        let tracking_sym_const = Symbol::intern(Self::TRACKING_ITEM_NAME_CONST);
+        let tracking_def_id_const = tcx.get_diagnostic_item(tracking_sym_const).unwrap();
+
+        let tracking_sym_mut = Symbol::intern(Self::TRACKING_ITEM_NAME_MUT);
+        let tracking_def_id_mut = tcx.get_diagnostic_item(tracking_sym_mut).unwrap();
         
         let basic_blocks = body.basic_blocks.as_mut_preserves_cfg();
         let local_decls = &body.local_decls;
-        let mut rewriter = OffsetRewriter::new(tcx, local_decls, tracking_def_id);
+        let mut rewriter = OffsetRewriter::new(tcx, local_decls, tracking_def_id_const, tracking_def_id_mut);
+        
         for (block, data) in basic_blocks.iter_enumerated_mut() {
             rewriter.visit_basic_block_data(block, data);
         }
