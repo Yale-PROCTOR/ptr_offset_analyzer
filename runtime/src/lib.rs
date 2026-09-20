@@ -42,12 +42,16 @@ pub unsafe fn tracking_offset_mut<T>(ptr: *mut T, count: isize) -> *mut T {
 
 #[inline(never)]
 fn log_negative_offset(caller: &'static Location<'static>, count: isize) {
-    let _ = write_log(NegativeOffsetInfo {
+    let result = write_log(NegativeOffsetInfo {
         file: caller.file(),
         line: caller.line(),
         col: caller.column(),
         value: count,
         bt: format!("{}", Backtrace::force_capture()),
+    });
+
+    result.unwrap_or_else(|err| {
+        eprintln!("Failed to write analyzer log: {err}");
     });
 }
 
@@ -68,6 +72,7 @@ fn write_log(info: NegativeOffsetInfo) -> io::Result<()> {
 
     serde_json::to_writer(&mut writer, &info)?;
     writer.write_all(b"\n")?;
+    writer.flush()?;
 
     Ok(())
 }
