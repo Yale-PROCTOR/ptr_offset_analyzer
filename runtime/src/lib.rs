@@ -6,12 +6,10 @@ use std::fs::OpenOptions;
 use std::io::{self, BufWriter, Write};
 use std::backtrace::Backtrace;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::panic::Location;
-use std::{env, sync::LazyLock};
-
-// TODO: Logging can be expensive. If performance becomes an issue, try
-// skipping backtraces, buffering logs, using cheaper JSON serialization,
-// or skipping hot paths.
+use std::sync::{LazyLock, Mutex};
+use std::env;
 
 #[derive(Serialize)]
 struct NegativeOffsetInfo {
@@ -40,8 +38,21 @@ pub unsafe fn tracking_offset_mut<T>(ptr: *mut T, count: isize) -> *mut T {
     unsafe { ptr.offset(count) }
 }
 
+/// The sites logged so far by this process, as `(file, line, column)`.
+static LOGGED: Mutex<BTreeSet<(&'static str, u32, u32)>> = Mutex::new(BTreeSet::new());
+
+/// Log the first negative offset at each site, once per process: a record
+/// with its value and backtrace. Later hits at the site log nothing, so the
+/// log and its cost follow the number of sites, not of hits (a hot loop
+/// reached 24 M hits, 69 GiB, for two sites). Since every test vector runs
+/// in its own process, each vector reaching a site still logs it.
 #[inline(never)]
 fn log_negative_offset(caller: &'static Location<'static>, count: isize) {
+    let site = (caller.file(), caller.line(), caller.column());
+    if !LOGGED.lock().unwrap_or_else(|e| e.into_inner()).insert(site) {
+        return;
+    }
+
     let result = write_log(NegativeOffsetInfo {
         file: caller.file(),
         line: caller.line(),
