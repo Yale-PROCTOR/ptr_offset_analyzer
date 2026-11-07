@@ -55,7 +55,7 @@ impl<'a, 'tcx> OffsetRewriter<'a, 'tcx> {
         }
     }
 
-    fn rewrite_offset_terminator(&self, terminator: &mut Terminator<'tcx>, location: Location) -> Option<()> {
+    fn rewrite_offset_terminator(&self, terminator: &mut Terminator<'tcx>) -> Option<()> {
         let TerminatorKind::Call { func, args, .. } = &mut terminator.kind else {
             return None;
         };
@@ -78,8 +78,6 @@ impl<'a, 'tcx> OffsetRewriter<'a, 'tcx> {
             terminator.source_info.span,
         );
 
-        println!("Rewrote raw pointer {method} in '{:?}' of '{:?}'", location.block, callee_def_id);
-
         Some(())
     }
 }
@@ -90,7 +88,7 @@ impl<'a, 'tcx> MutVisitor<'tcx> for OffsetRewriter<'a, 'tcx> {
     }
 
     fn visit_terminator(&mut self, terminator: &mut Terminator<'tcx>, location: Location) {
-        self.rewrite_offset_terminator(terminator, location);
+        self.rewrite_offset_terminator(terminator);
         self.super_terminator(terminator, location);
     }
 }
